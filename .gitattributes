@@ -1,0 +1,9 @@
+* text=auto
+*.png binary
+*.webp binary
+*.ttf binary
+*.mp4 binary
+*.sh text eol=lf
+*.patch text eol=lf
+*.patch whitespace=-blank-at-eol
+.studio/fonts/OFL.txt whitespace=-blank-at-eol

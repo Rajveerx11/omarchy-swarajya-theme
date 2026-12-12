@@ -1,0 +1,9 @@
+[bar]
+background = "#0C0A0C"
+background-alpha = 0.73
+text = "#F2D69B"
+active = "#FF7715"
+size-horizontal = 30
+size-vertical = 30
+scale-with-font = true
+emblem = "bhagwa"

@@ -1,0 +1,28 @@
+--- LockView.qml
++++ LockView.qml
+@@ -149,6 +149,17 @@
+       contrast: -0.08
+     }
+ 
++    Loader {
++      id: court
++      anchors.fill: parent
++      active: root.loadBackground && height >= 540 && Commons.Color.shellValues["bar.emblem"] === "bhagwa"
++      source: active ? Qt.resolvedUrl("Court.qml") : ""
++      onLoaded: {
++        item.typing = Qt.binding(function() { return root.passwordText.length > 0 && !root.errorState })
++        item.fieldOffset = Qt.binding(function() { return inputField.anchors.verticalCenterOffset })
++      }
++    }
++
+     MouseArea {
+       anchors.fill: parent
+       hoverEnabled: true
+@@ -161,6 +172,7 @@
+       width: root.fieldWidth
+       height: root.fieldHeight
+       anchors.centerIn: parent
++      anchors.verticalCenterOffset: court.status === Loader.Ready ? Math.round(0.175 * parent.height) : 0
+       color: Commons.Color.lock.background
+       borderSpec: root.inputBorderSpec
+       radius: Style.cornerRadius

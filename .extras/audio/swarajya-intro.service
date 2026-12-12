@@ -1,0 +1,13 @@
+[Unit]
+Description=Play percussion with the Swarajya login intro
+After=graphical-session.target
+PartOf=graphical-session.target
+ConditionPathExists=%h/.local/state/omarchy/current/theme/backgrounds/intros/Pratapgad.mp4
+
+[Service]
+Type=exec
+ExecStart=/usr/bin/python %h/.local/lib/swarajya/play-intro.py
+RuntimeMaxSec=25
+
+[Install]
+WantedBy=graphical-session.target

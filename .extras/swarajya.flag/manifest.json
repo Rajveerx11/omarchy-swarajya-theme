@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "id": "swarajya.flag",
+  "name": "Bhagwa",
+  "version": "1.0.0",
+  "author": "Rajveerx11",
+  "description": "Swarajya flag button for the Omarchy menu",
+  "kinds": [
+    "bar-widget"
+  ],
+  "entryPoints": {
+    "barWidget": "BarWidget.qml"
+  },
+  "barWidget": {
+    "displayName": "Bhagwa",
+    "description": "Launches the Omarchy menu",
+    "category": "Compositor",
+    "allowMultiple": false
+  }
+}
