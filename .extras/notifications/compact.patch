@@ -1,0 +1,284 @@
+--- Layout.js
++++ Layout.js
+@@ -80,3 +80,25 @@
+ 
+   return { decks: decks, placements: placements, height: Math.max(0, y), width: maxWidth }
+ }
++
++// Keep a readable minimum on narrow outputs, but never exceed usable space.
++function compactWidth(screenWidth, inset, preferred) {
++  return Math.max(1, Math.min(preferred, Math.max(240, Math.floor(screenWidth * 0.30)),
++                              screenWidth - inset))
++}
++
++// Stop at a complete stack while idle. Hover and keyboard mode can scroll
++// through the entire original layout, including an unusually tall first card.
++function viewportLimit(layout, available, expanded) {
++  var limit = Math.max(1, Math.floor(available * (expanded ? 0.55 : 0.34)))
++  if (expanded || layout.height <= limit) return limit
++  var bottom = 0
++  for (var i = 0; i < layout.decks.length; i++) {
++    var rows = layout.decks[i].rows
++    var front = layout.placements[rows[0].key]
++    var end = front.y + front.height + Math.min(rows.length - 1, VISIBLE - 1) * PEEK
++    if (end > limit) return bottom || limit
++    bottom = end
++  }
++  return bottom
++}
+--- Service.qml
++++ Service.qml
+@@ -11,6 +11,8 @@
+ import Quickshell.Hyprland
+ import Quickshell.Services.Notifications
+ import qs.Commons
++import qs.Commons as Commons
++import qs.Ui as Ui
+ 
+ import "Store.js" as Store
+ import "Security.js" as Security
+@@ -72,7 +74,8 @@
+   function marginsFor(screenName) {
+     return Delivery.deckMargins(barPosition, Delivery.barThickness(barRef, screenName, defaultBarSize), Style.gapsOut)
+   }
+-  readonly property int notificationWidth: Style.space(380)
++  readonly property bool compact: Commons.Color.shellValues["notifications.swarajya-compact"] === "true"
++  readonly property int notificationWidth: Style.space(compact ? 332 : 380)
+   readonly property int maxNotificationWidth: Style.space(560)
+ 
+   // ---------------------------------------------------- fullscreen windows
+@@ -92,7 +95,8 @@
+     for (var i = 0; i < list.length; i++) {
+       var s = list[i]
+       out.push({ display: s.modelData ? String(s.modelData.name) : "", mapped: s.visible === true,
+-                 stepAside: s.stepAside === true, showing: s.showingNotifications === true })
++                 stepAside: s.stepAside === true, showing: s.showingNotifications === true,
++                 compact: compact, width: s.viewportWidth, height: s.viewportHeight, scroll: s.scrollOffset })
+     }
+     return out
+   }
+@@ -181,7 +185,16 @@
+   ListModel {
+     id: toasts
+     onCountChanged: {
+-      if (count === 0) service.deckDisplayName = ""
++      if (count === 0) {
++        service.deckDisplayName = ""
++        // Dismissing the entire open stack can leave no pointer exit event.
++        if (service.compact && service.expanded) {
++          service.expanded = false
++          service.openDeck = ""
++          service.hoverKey = ""
++          Qt.callLater(service.releaseHeld)
++        }
++      }
+       if (service.keyboardMode) Qt.callLater(function() { service.keepSelection(0) })
+     }
+   }
+@@ -354,13 +367,13 @@
+     stopKeyboard()
+   }
+ 
+-  // The deck does not scroll, so a card that would open below the bottom of
+-  // the screen is out of reach, for the keyboard as for the pointer.
++  // Only the compact viewport scrolls. The stock layout skips off-screen cards.
+   function reachable(key) {
+     var at = rowIndexFor(key)
+     if (at < 0) return false
+     var place = layoutWith(true, Layout.groupKeyFor(toasts.get(at))).placements[key]
+     if (!place || place.hidden) return false
++    if (compact) return true // the scroll viewport follows keyboard selection
+     var screen = null
+     for (var s = 0; s < Quickshell.screens.length; s++)
+       if (String(Quickshell.screens[s].name) === targetDisplayName) screen = Quickshell.screens[s]
+@@ -467,11 +480,11 @@
+   // without a bounce. Whatever leaves (a card, an open deck) goes quicker than
+   // it came, since nobody is waiting on it.
+   readonly property var sceneCurve: Style.easeOut
+-  readonly property int arriveDuration: 250
+-  readonly property int leaveDuration: 200
++  readonly property int arriveDuration: compact ? 180 : 250
++  readonly property int leaveDuration: compact ? 120 : 200
+   property int sceneDuration: arriveDuration
+   // How far a card drops in from, and rises by on its way out.
+-  readonly property real travel: Style.space(24)
++  readonly property real travel: Style.space(compact ? 10 : 24)
+ 
+   property real t: 1                 // 0..1, eased, shared by every card
+   property var was: ({})             // where each card was when the target moved
+@@ -561,7 +574,7 @@
+       expanded: isExpanded,
+       openDeck: deckKey,
+       gap: gap,
+-      deckGap: Style.space(11),
++      deckGap: Style.space(compact ? 7 : 11),
+       heightOf: function(key) { return service.heights[key] || Style.space(58) },
+       widthOf: function(key) { return (service.widths && service.widths[key]) || service.notificationWidth }
+     })
+@@ -1623,10 +1636,15 @@
+       screen: modelData
+       readonly property bool showingNotifications: service.showsOn(String(modelData.name))
+       readonly property var margins: service.marginsFor(String(modelData.name))
+-      readonly property int maxCardWidth: Math.min(service.maxNotificationWidth,
+-          Math.max(service.notificationWidth, Math.round(screen.width * 0.6)))
++      readonly property int maxCardWidth: service.compact
++          ? Layout.compactWidth(screen.width, margins.right + Style.space(16), Style.space(364))
++          : Math.min(service.maxNotificationWidth,
++                     Math.max(service.notificationWidth, Math.round(screen.width * 0.6)))
+       readonly property bool stepAside: service.fullscreenOn(String(modelData.name))
+       readonly property bool hasSomethingToShow: showingNotifications && toasts.count > 0
++      readonly property real viewportWidth: deck.width
++      readonly property real viewportHeight: deck.height
++      readonly property real scrollOffset: deck.contentY
+       visible: !stepAside || hasSomethingToShow
+       color: "transparent"
+ 
+@@ -1663,12 +1681,45 @@
+         height: deck.y + deck.height + motionInset
+         clip: true
+ 
+-        Item {
++        // Keep the input mask and the painted area the same size. Scrolling
++        // moves the content, including the original hover hit-test region.
++        Flickable {
+           id: deck
+           anchors.right: parent.right
+           anchors.rightMargin: surface.margins.right
+           width: service.layout.width
+-          height: service.deckHeight
++          contentWidth: width
++          contentHeight: service.deckHeight
++          readonly property int room: Math.max(1, surface.screen.height - surface.margins.top
++              - service.gap - (service.barPosition === "bottom"
++                  ? Delivery.barThickness(service.barRef, surface.modelData.name, service.defaultBarSize) : 0))
++          readonly property real limit: service.compact
++              ? Layout.viewportLimit(service.layout, room, service.expanded) : contentHeight
++          height: Math.min(contentHeight, limit)
++          clip: service.compact
++          interactive: service.compact && service.expanded && contentHeight > height
++          boundsBehavior: Flickable.StopAtBounds
++          flickableDirection: Flickable.VerticalFlick
++          Ui.WheelScroll { flickable: deck; enabled: deck.interactive }
++
++          function followSelection() {
++            if (!surface.showingNotifications || !service.compact || !service.expanded) {
++              contentY = 0
++              return
++            }
++            var next = contentY
++            var p = service.placements[service.keyboardKey]
++            if (service.keyboardMode && p)
++              next = Math.min(p.y, Math.max(next, p.y + p.height - height))
++            contentY = Math.max(0, Math.min(next, contentHeight - height))
++          }
++          onHeightChanged: Qt.callLater(followSelection)
++          Connections {
++            target: service
++            function onKeyboardKeyChanged() { Qt.callLater(deck.followSelection) }
++            function onExpandedChanged() { Qt.callLater(deck.followSelection) }
++            function onSettled() { deck.followSelection() }
++          }
+ 
+           // One hover region over the whole deck, so crossing between cards does
+           // not flicker it shut. It accepts no buttons; clicks reach the cards.
+@@ -1754,7 +1805,7 @@
+               // Positioned explicitly rather than anchored right: Toast mirrors
+               // its own subtree in RTL locales, which would flip anchors.right.
+               x: deck.width - width
+-              baseWidth: service.notificationWidth
++              baseWidth: service.compact ? Math.min(service.notificationWidth, maxWidth) : service.notificationWidth
+               maxWidth: surface.maxCardWidth
+               place: service.placements[model.key]
+                      || ({ y: 0, scale: 1, opacity: 0, z: 1, front: false, hidden: true })
+@@ -1780,8 +1831,14 @@
+               drawnHeight: service.at(model.key, "height")
+               // A hidden output collapses child visibility; its measurements
+               // must not overwrite the visible deck's sizes.
+-              onTargetWidthChanged: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
+-              onTargetHeightChanged: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
++              // A change of stack front can reveal actions while placements
++              // is evaluating. Measure once after those bindings settle.
++              function reportSize() {
++                if (surface && surface.showingNotifications && model && !service.leaving[model.key])
++                  service.noteSize(model.key, targetWidth, targetHeight)
++              }
++              onTargetWidthChanged: Qt.callLater(reportSize)
++              onTargetHeightChanged: Qt.callLater(reportSize)
+               Component.onCompleted: if (surface.showingNotifications) service.noteSize(model.key, targetWidth, targetHeight)
+ 
+               // Re-report this display's clamped size when the deck moves here
+@@ -1800,6 +1857,16 @@
+             }
+           }
+         }
++
++        Rectangle {
++          visible: service.compact && deck.contentHeight > deck.height && deck.height > 0
++          width: 2
++          x: deck.x - width - 1
++          height: Math.min(deck.height, Math.max(Style.space(12), deck.height * deck.visibleArea.heightRatio))
++          y: (deck.height - height) * deck.contentY / Math.max(1, deck.contentHeight - deck.height)
++          color: Commons.Color.notifications.countdown
++          opacity: 0.8
++        }
+       }
+     }
+   }
+--- Toast.qml
++++ Toast.qml
+@@ -84,7 +84,8 @@
+   // letter, and a summary that opens with its own glyph already has its mark.
+   readonly property bool anonymous: row.app === "omarchy-action" || row.app === "notify-send"
+   readonly property bool glyphLed: Delivery.summaryStartsWithGlyph(row.summary)
+-  readonly property real contentPaddingY: hasBody ? Style.space(10) : Style.space(7)
++  readonly property bool compactCard: scene && scene.compact
++  readonly property real contentPaddingY: Style.space(hasBody ? (compactCard ? 7 : 10) : (compactCard ? 5 : 7))
+   // A card behind the front of a collapsed deck is a shape: the cards are
+   // translucent, so its text would read through the one in front. The text
+   // fades as the deck moves (opening, closing, a card arriving over it or
+@@ -105,7 +106,7 @@
+   // screen. Never in a collapsed stack: every card there is drawn at the front
+   // one's height, so a tall one would hang out of it.
+   readonly property bool bodyOpen: expanded || (hovered && sole)
+-  readonly property int bodyLines: bodyOpen ? 8 : 2
++  readonly property int bodyLines: bodyOpen ? (compactCard ? 5 : 8) : 2
+ 
+   // Every code the body carried; two or more have to say which they copy.
+   readonly property var foundCodes: {
+@@ -287,7 +288,7 @@
+         readonly property bool lettered: !pictured && !glyphed && !card.anonymous && !card.glyphLed
+         // A one-line toast keeps its glyph at text size beside the line.
+         readonly property bool compact: glyphed && !card.hasBody
+-        readonly property real slot: Style.space(40)
++        readonly property real slot: Style.space(card.compactCard ? 30 : 40)
+         width: pictured || lettered ? slot : glyphed ? (compact ? glyphText.implicitWidth : slot) : 0
+         height: width > 0 ? (compact ? glyphText.implicitHeight : slot) : 0
+         visible: width > 0
+@@ -439,7 +440,7 @@
+             font.pixelSize: Style.font.title
+             font.bold: true
+             wrapMode: Text.Wrap
+-            maximumLineCount: card.bodyOpen ? 8 : 3
++            maximumLineCount: card.compactCard ? (card.bodyOpen ? 3 : 2) : (card.bodyOpen ? 8 : 3)
+             elide: Text.ElideRight
+           }
+ 
+@@ -589,14 +590,16 @@
+       readonly property real barHeight: rows * (rule + segmentHeight)
+       // What the state asks for; the drawn height is whatever slack the
+       // scene has given the card so far.
+-      readonly property real wanted: shown ? barHeight : 0
++      readonly property real wanted: !shown ? 0
++          : card.compactCard && !card.expanded ? rule + segmentHeight : barHeight
+       height: Math.max(0, card.drawnHeight - card.fixedHeight)
+       visible: height > 0
+       clip: true
+ 
+       Item {
+         id: deedRow
+-        anchors.bottom: parent.bottom
++        // Keep the first actions (and their shortcuts) in view at rest.
++        y: card.compactCard ? 0 : parent.height - height
+         width: parent.width
+         height: deedArea.barHeight
+         opacity: deedArea.shown ? 1 : 0

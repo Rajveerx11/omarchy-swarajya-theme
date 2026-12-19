@@ -1,0 +1,4 @@
+[spacing]
+# Keep text and controls tied to the user's display text size.
+scale = 0.94
+scale-with-font = true

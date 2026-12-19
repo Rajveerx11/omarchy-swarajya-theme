@@ -5,6 +5,7 @@ text = "#E8E5DF"
 text-error = "#ED9070"
 border = "hyprland.active-border"
 border-error = "#ED9070"
+border-width = 1
 border-alpha = 1.0
 scrim = "#0C0A0C"
 scrim-alpha = 0.68

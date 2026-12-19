@@ -16,6 +16,8 @@ omarchy theme install https://github.com/Rajveerx11/omarchy-swarajya-theme.git
 
 The installer applies Swarajya. You get the palette, gold window borders, shell styling, and two wallpapers. Omarchy generates the terminal colors from the palette. Installation leaves your bar layout, keybindings, services and idle timers alone.
 
+For smaller alerts, enable [compact notifications](.extras/README.md#compact-notifications). The theme sets spacing and borders. The optional Omarchy plugin limits the stack to 34% of the available height and lets you scroll through a burst on hover.
+
 - **Pratapgad** opens with a nine-second tribute, then plays a silent twelve-second loop at 1080p and 48 fps. The encounter with Afzal Khan is a still painting. Omarchy plays the intro muted by default.
 - **Sahyadri** is a still landscape without the seal or lettering. Select it in **Appearance → Background** or run `omarchy theme bg next`.
 

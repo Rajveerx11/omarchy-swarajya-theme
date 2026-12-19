@@ -2,6 +2,25 @@
 
 The standard theme works without these steps. Omarchy 4.6.1 keeps extra integrations separate from Git-installed theme colors. These examples assume the normal installation path. Run commands from a terminal in your graphical session. Review each file before enabling it.
 
+## Compact notifications
+
+On Omarchy 4.6.1, the notification service controls card size and stacking. With Swarajya active, run the [installer](notifications/install.sh) once from an unlocked session. It checks the [patch](notifications/compact.patch), clones the built-in service into your user plugins, validates it and restarts the shell. It leaves an existing clone alone. Finish any pending notification actions before restarting.
+
+```bash
+bash ~/.config/omarchy/themes/swarajya/.extras/notifications/install.sh
+```
+
+Short alerts fit their text. Longer ones show up to two title lines, two body lines and one row of actions. Hover to reveal more text and actions. Scroll over the stack or press **Super + Ctrl + comma** and use the arrow keys to reach older cards. A gold strip shows the scroll position. The stack uses up to 34% of the available height at rest and 55% while open. Normal timeouts, critical alerts and Do Not Disturb follow Omarchy's rules.
+
+Switching themes turns off compact sizing. The local copy stays enabled and does not automatically receive Omarchy fixes. After an update, check compatibility with `node .extras/notifications/test.mjs` from the theme directory. To restore the packaged service, run the following while unlocked.
+
+```bash
+omarchy plugin enable omarchy.notifications
+omarchy restart shell
+```
+
+To rebuild from an updated Omarchy version, first restore the packaged service. If you have no local edits to keep, remove the old copy with `omarchy plugin remove "$USER.notifications"` and run the installer again.
+
 ## Hear the login drums
 
 To listen once with no setup, use mpv.
